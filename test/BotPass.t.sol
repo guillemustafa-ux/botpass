@@ -141,6 +141,42 @@ contract BotPassTest is Test {
         assertEq(pass.price(), 0.02 ether);
     }
 
+    // ---- fuzz ----
+
+    /// @notice Para cualquier pago >= price, subscribe() siempre otorga
+    ///         exactamente period + block.timestamp de acceso (nunca menos,
+    ///         nunca más), sin importar cuánto se sobrepague.
+    function testFuzz_Subscribe_AnyOverpaymentGrantsExactlyOnePeriod(uint256 extra) public {
+        extra = bound(extra, 0, 1000 ether);
+        uint256 pay = PRICE + extra;
+        vm.deal(alice, pay);
+
+        vm.prank(alice);
+        pass.subscribe{value: pay}();
+
+        assertEq(pass.expiresAt(alice), block.timestamp + PERIOD);
+        assertEq(address(pass).balance, pay, "el contrato se queda con TODO lo pagado");
+    }
+
+    /// @notice Renovaciones sucesivas mientras el acceso sigue activo siempre
+    ///         apilan exactamente `period`, sin importar cuántas veces se repita.
+    function testFuzz_Renewal_AlwaysStacksExactPeriod(uint8 renewals) public {
+        uint256 n = bound(renewals, 1, 20);
+        vm.deal(alice, PRICE * (n + 1));
+
+        vm.startPrank(alice);
+        pass.subscribe{value: PRICE}();
+        uint256 expected = block.timestamp + PERIOD;
+
+        for (uint256 i = 0; i < n; i++) {
+            pass.subscribe{value: PRICE}();
+            expected += PERIOD;
+        }
+        vm.stopPrank();
+
+        assertEq(pass.expiresAt(alice), expected);
+    }
+
     // Necesario para que test_Withdraw_TransfersBalance reciba el ETH del withdraw.
     receive() external payable {}
 }

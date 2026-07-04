@@ -6,14 +6,17 @@
 
 A from-scratch Solidity project built in five incremental versions (native ETH →
 ERC-20 → tiered plans → referrals → NFT passes), each one adding a real concept and
-its own test suite. **59 Foundry tests, all green.** Includes a deploy script for
-Ethereum + L2 testnets and a zero-build dApp frontend.
+its own test suite. **76 Foundry tests, all green** — unit, fuzz, reentrancy-attack
+simulations and stateful **invariant** tests. Includes a deploy script for Ethereum +
+L2 testnets, CI, and a zero-build dApp frontend.
 
 | | |
 |---|---|
 | **Language** | Solidity `0.8.24` |
-| **Tooling** | Foundry (forge), OpenZeppelin v5 |
-| **Tests** | 59 passing (unit + reentrancy attack sims) |
+| **Tooling** | Foundry (forge), OpenZeppelin v5, SafeERC20 |
+| **Tests** | 76 passing — unit, fuzz, reentrancy sims, 3 stateful invariants |
+| **Coverage** | ~90% functions, 100% on the payment-splitting contract |
+| **CI** | GitHub Actions — build, full test suite, gas snapshot, coverage |
 | **Networks** | Sepolia (verified) · Base Sepolia · Arbitrum Sepolia |
 | **Frontend** | Single-file dApp, ethers.js v6 (CDN + SRI), no build step |
 
@@ -68,6 +71,14 @@ Security was treated as a day-one requirement, not an afterthought:
   gated by `onlyOwner` (custom modifier in v1, OpenZeppelin `Ownable` in v5).
 - **Safe ETH transfers.** Withdrawals use `.call{value:}` with a checked return,
   not the deprecated `transfer`/`send`.
+- **Non-standard ERC-20 compatibility (v2.1).** v2 now uses OpenZeppelin's
+  **`SafeERC20`** instead of a hand-rolled `bool ok = token.transferFrom(...)`.
+  Real USDT on mainnet doesn't return a `bool` from `transfer`/`transferFrom`, which
+  broke the naive version; `safeTransferFrom`/`safeTransfer` handle tokens that
+  return `bool`, return nothing, or return `false`, correctly in every case.
+  [`test/BotPassERC20.t.sol`](test/BotPassERC20.t.sol) proves both directions:
+  a no-return-value mock (mimicking real USDT) now works, and a token that
+  explicitly returns `false` correctly reverts the whole transaction.
 - **Audited base.** v5 inherits battle-tested OpenZeppelin v5 implementations
   instead of re-rolling ERC-721.
 
@@ -75,6 +86,29 @@ Security was treated as a day-one requirement, not an afterthought:
 validators can nudge by a few seconds — irrelevant at the 30-day granularity here.
 No upgradeability proxy (intentional: immutable is simpler and safer for this scope).
 No pausing/circuit-breaker. These are documented, not hidden.
+
+## Stateful invariant testing
+
+Unit tests check one scenario at a time; **invariants** run hundreds of randomized
+*sequences* of calls (via a bounded "handler" contract over fixed actors) and assert
+a property holds after *every single one*:
+
+- [`test/BotPassReferralInvariant.t.sol`](test/BotPassReferralInvariant.t.sol) —
+  **solvency**: `address(this).balance >= sum(pending[all actors])` always holds.
+  This is the real security property behind "the pull-payment pattern is implemented
+  correctly" — if it ever breaks, someone can't get paid what they're owed.
+- [`test/BotPassNFTInvariant.t.sol`](test/BotPassNFTInvariant.t.sol) — **mint/supply
+  integrity**: `sum(balanceOf(actors)) == nextId - 1` and every minted `tokenId` has
+  a valid, non-zero owner, across randomized `subscribe`/`renew` sequences.
+
+`forge test` runs 256 randomized sequences per invariant (configured in
+`foundry.toml`, tuned to depth 50 for a fast CI run — full-depth runs locally take
+a few minutes and were used to validate the properties before tuning down).
+
+Deliberately **not** invariant-tested: `BotPass`, `BotPassERC20`, `BotPassTiers` —
+they're simple wallet-keyed models without a pull-payment or supply-counter
+property worth a stateful invariant; unit + fuzz tests cover them well. Two solid
+invariants beat five shallow ones.
 
 ## Design tradeoffs
 
@@ -116,8 +150,10 @@ Same address on both chains (CREATE with deployer nonce 0):
 ### Tests
 ```bash
 forge build
-forge test -vv            # 59 tests
-forge test --gas-report   # gas table above
+forge test -vv                    # 76 tests (unit + fuzz + invariant)
+forge test --gas-report           # gas table above
+forge coverage --report summary   # ~90% functions, 100% on the payment-splitting contract
+forge snapshot --no-match-contract Invariant   # regenerate .gas-snapshot after a change
 ```
 (Git Bash, if `forge` isn't on PATH: `export PATH="$HOME/.foundry/bin:$PATH"`.)
 

@@ -38,6 +38,47 @@ contract MockERC20 {
     }
 }
 
+/// @notice Imita al USDT REAL de mainnet: transfer/transferFrom NO devuelven
+///         nada (su firma es `void`, no `bool`). Antes de la migración a
+///         SafeERC20 (v2.1), este token rompía BotPassERC20 porque
+///         `bool ok = token.transferFrom(...)` no podía decodificar un
+///         retorno vacío. `safeTransferFrom` sí lo tolera.
+contract MockUSDTNoReturn {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external {
+        allowance[msg.sender][spender] = amount;
+    }
+
+    function transfer(address to, uint256 amount) external {
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+    }
+
+    function transferFrom(address from, address to, uint256 amount) external {
+        allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+    }
+}
+
+/// @notice Token "malicioso/roto" que devuelve `false` en vez de revertir.
+///         SafeERC20 debe tratar ese `false` como una falla y revertir.
+contract MockERC20ReturnsFalse {
+    function transferFrom(address, address, uint256) external pure returns (bool) {
+        return false;
+    }
+
+    function transfer(address, uint256) external pure returns (bool) {
+        return false;
+    }
+}
+
 contract BotPassERC20Test is Test {
     MockERC20 internal usdt;
     BotPassERC20 internal pass;
@@ -155,5 +196,39 @@ contract BotPassERC20Test is Test {
     function test_SetPrice_Updates() public {
         pass.setPrice(20_000000);
         assertEq(pass.price(), 20_000000);
+    }
+
+    // ---- SafeERC20 (v2.1): compatibilidad con tokens no estándar ----
+
+    /// @notice El gotcha original: con la vieja IERC20 (`bool ok = transferFrom(...)`),
+    ///         un token que no devuelve nada (como USDT real) hacía revertir la
+    ///         decodificación aunque la transferencia fuera exitosa. Con
+    ///         SafeERC20, subscribe() y withdraw() funcionan igual.
+    function test_SafeERC20_WorksWithNoReturnValueToken() public {
+        MockUSDTNoReturn usdtReal = new MockUSDTNoReturn();
+        BotPassERC20 passReal = new BotPassERC20(address(usdtReal), PRICE, PERIOD);
+        usdtReal.mint(alice, 100_000000);
+
+        vm.prank(alice);
+        usdtReal.approve(address(passReal), PRICE);
+        vm.prank(alice);
+        passReal.subscribe();
+
+        assertTrue(passReal.isActive(alice));
+        assertEq(usdtReal.balanceOf(address(passReal)), PRICE);
+
+        passReal.withdraw(); // owner = address(this)
+        assertEq(usdtReal.balanceOf(address(passReal)), 0);
+    }
+
+    /// @notice Un token que devuelve `false` (en vez de revertir) debe hacer
+    ///         que SafeERC20 revierta la transacción completa.
+    function test_SafeERC20_RevertsOnFalseReturn() public {
+        MockERC20ReturnsFalse badToken = new MockERC20ReturnsFalse();
+        BotPassERC20 passBad = new BotPassERC20(address(badToken), PRICE, PERIOD);
+
+        vm.expectRevert();
+        vm.prank(alice);
+        passBad.subscribe();
     }
 }

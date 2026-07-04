@@ -134,5 +134,39 @@ contract BotPassTiersTest is Test {
         assertEq(address(pass).balance, 0);
     }
 
+    // ---- fuzz ----
+
+    /// @notice Para CUALQUIER combinación válida de precio/período que el owner
+    ///         configure en un plan, suscribirse otorga exactamente ese período,
+    ///         nunca el de otro plan ni un valor hardcodeado.
+    function testFuzz_Subscribe_AnyPlanConfigGrantsItsOwnPeriod(uint256 price, uint256 period) public {
+        price = bound(price, 0, 100 ether);
+        period = bound(period, 1, 365 days);
+
+        pass.setPlan(BotPassTiers.Plan.Basic, price, period, true);
+        vm.deal(alice, price);
+
+        vm.prank(alice);
+        pass.subscribe{value: price}(BotPassTiers.Plan.Basic);
+
+        assertEq(pass.expiresAt(alice), block.timestamp + period);
+        assertEq(uint256(pass.planOf(alice)), uint256(BotPassTiers.Plan.Basic));
+    }
+
+    /// @notice Pagar por debajo del precio configurado del plan SIEMPRE revierte,
+    ///         sin importar cuán chico sea el faltante.
+    function testFuzz_Subscribe_RevertsBelowPlanPrice(uint256 price, uint256 shortfall) public {
+        price = bound(price, 1, 100 ether);
+        shortfall = bound(shortfall, 1, price);
+
+        pass.setPlan(BotPassTiers.Plan.Basic, price, MONTH, true);
+        uint256 pay = price - shortfall;
+        vm.deal(alice, pay);
+
+        vm.prank(alice);
+        vm.expectRevert(bytes("BotPass: pago insuficiente"));
+        pass.subscribe{value: pay}(BotPassTiers.Plan.Basic);
+    }
+
     receive() external payable {}
 }

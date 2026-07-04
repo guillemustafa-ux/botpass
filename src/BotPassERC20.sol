@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @notice Interfaz mínima de un token ERC20. NO implementamos el token acá:
-///         solo declaramos las funciones que vamos a LLAMAR sobre el contrato
-///         del token (USDT/USDC, que vive en otra dirección). Una interfaz es
-///         como un "control remoto": describe qué botones tiene el otro
-///         contrato, sin saber cómo están hechos por dentro.
-interface IERC20 {
-    /// Mueve `amount` desde `from` hacia `to`, usando el permiso (allowance)
-    /// que `from` le dio antes a quien llama (en nuestro caso, este contrato).
-    function transferFrom(address from, address to, uint256 amount) external returns (bool);
-
-    /// Mueve `amount` desde quien llama hacia `to`.
-    function transfer(address to, uint256 amount) external returns (bool);
-
-    /// Saldo de tokens de `account`.
-    function balanceOf(address account) external view returns (uint256);
-}
+// v2.1: migrado a SafeERC20 de OpenZeppelin. Antes usábamos una IERC20 propia
+// con `bool ok = token.transferFrom(...)`, que revienta con USDT real (su
+// transfer/transferFrom no devuelve bool). SafeERC20.safeTransferFrom maneja
+// tanto los tokens que devuelven bool como los que no devuelven nada.
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 /// @title BotPass v2 — Suscripción on-chain cobrando en un token ERC20 (ej. USDT)
 /// @notice Igual que v1, pero el cliente paga en un stablecoin en vez de ETH.
 ///         Flujo del cliente: 1) approve(botpass, price) en el token,
 ///         2) subscribe() acá. Pagar de nuevo extiende el vencimiento.
 contract BotPassERC20 {
+    using SafeERC20 for IERC20;
+
     // ---- Estado ----
 
     address public owner;   // quién administra y cobra (vos)
@@ -62,13 +54,12 @@ contract BotPassERC20 {
     ///         el pago es en tokens y se cobra con transferFrom.
     /// @dev REQUISITO: el cliente tuvo que llamar antes a
     ///      token.approve(address(este_contrato), price). Sin ese permiso,
-    ///      transferFrom revierte.
+    ///      safeTransferFrom revierte.
     function subscribe() external {
         // Tiramos del pago: mueve `price` tokens del cliente a este contrato.
-        // Chequear el bool de retorno es importante: algunos tokens devuelven
-        // false en vez de revertir. (Ver nota sobre USDT real más abajo.)
-        bool ok = token.transferFrom(msg.sender, address(this), price);
-        require(ok, "BotPass: transferFrom fallo");
+        // safeTransferFrom revierte si falla, sin importar si el token devuelve
+        // bool (USDC), no devuelve nada (USDT real) o devuelve false.
+        token.safeTransferFrom(msg.sender, address(this), price);
 
         // Misma lógica de extensión que v1: si sigue vigente, apila; si no,
         // arranca desde ahora.
@@ -84,8 +75,7 @@ contract BotPassERC20 {
     /// @notice El owner retira todos los tokens acumulados.
     function withdraw() external onlyOwner {
         uint256 amount = token.balanceOf(address(this));
-        bool ok = token.transfer(owner, amount);
-        require(ok, "BotPass: retiro fallido");
+        token.safeTransfer(owner, amount);
         emit Withdrawn(owner, amount);
     }
 
@@ -107,17 +97,3 @@ contract BotPassERC20 {
     }
 }
 
-// ---------------------------------------------------------------------------
-// NOTA IMPORTANTE sobre USDT real (Tether):
-//
-// El USDT real en Ethereum mainnet NO devuelve un bool en transfer/transferFrom
-// (su firma no retorna nada). Con este código, `bool ok = token.transferFrom(...)`
-// fallaría al decodificar el retorno y revertiría aun cuando la transferencia
-// fue OK. Funciona perfecto con USDC y con cualquier ERC20 "bien portado"
-// (como nuestro mock de test).
-//
-// La solución profesional es la librería SafeERC20 de OpenZeppelin
-// (safeTransferFrom / safeTransfer), que maneja tanto los tokens que devuelven
-// bool como los que no. Eso lo dejamos para un v2.1, para no meter una
-// dependencia nueva mientras aprendemos el patrón approve + transferFrom.
-// ---------------------------------------------------------------------------

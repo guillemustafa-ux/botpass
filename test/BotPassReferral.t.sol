@@ -131,5 +131,24 @@ contract BotPassReferralTest is Test {
         pass.setPrice(0.02 ether);
     }
 
+    function test_SetPrice_Updates() public {
+        pass.setPrice(0.02 ether);
+        assertEq(pass.price(), 0.02 ether);
+    }
+
+    // ---- timeLeft ----
+
+    function test_TimeLeft() public {
+        vm.prank(alice);
+        pass.subscribe{value: PRICE}(bob);
+        assertEq(pass.timeLeft(alice), PERIOD);
+
+        vm.warp(block.timestamp + 10 days);
+        assertEq(pass.timeLeft(alice), PERIOD - 10 days);
+
+        vm.warp(block.timestamp + PERIOD);
+        assertEq(pass.timeLeft(alice), 0, "expirado: 0");
+    }
+
     receive() external payable {}
 }

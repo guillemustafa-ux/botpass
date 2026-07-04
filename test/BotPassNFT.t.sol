@@ -4,6 +4,22 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {BotPassNFT} from "../src/BotPassNFT.sol";
 
+/// @dev Owner que despliega el NFT desde su propio constructor y NO tiene
+///      `receive`/`fallback`: cualquier ETH plano que le llegue (como el que
+///      manda `withdraw()` vía `.call`) es rechazado. Sirve para ejercitar la
+///      rama de "retiro fallido" que ningún test feliz alcanza.
+contract RejectingOwner {
+    BotPassNFT public nft;
+
+    constructor(uint256 price, uint256 period, string memory baseURI) {
+        nft = new BotPassNFT(price, period, baseURI);
+    }
+
+    function callWithdraw() external {
+        nft.withdraw();
+    }
+}
+
 contract BotPassNFTTest is Test {
     BotPassNFT internal pass;
 
@@ -87,6 +103,15 @@ contract BotPassNFTTest is Test {
         pass.renew{value: PRICE}(999);
     }
 
+    function test_Renew_RevertsIfInsufficientPayment() public {
+        vm.prank(alice);
+        pass.subscribe{value: PRICE}();
+
+        vm.prank(bob);
+        vm.expectRevert(bytes("BotPass: pago insuficiente"));
+        pass.renew{value: PRICE - 1}(1);
+    }
+
     function test_TimeLeft() public {
         vm.prank(alice);
         pass.subscribe{value: PRICE}();
@@ -110,6 +135,20 @@ contract BotPassNFTTest is Test {
     function test_NameAndSymbol() public view {
         assertEq(pass.name(), "BotPass");
         assertEq(pass.symbol(), "BPASS");
+    }
+
+    function test_SetBaseURI_UpdatesTokenURI() public {
+        vm.prank(alice);
+        pass.subscribe{value: PRICE}();
+
+        pass.setBaseURI("ipfs://new-base/");
+        assertEq(pass.tokenURI(1), "ipfs://new-base/1");
+    }
+
+    function test_SetBaseURI_OnlyOwner() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        pass.setBaseURI("ipfs://malicious/");
     }
 
     // ---- admin ----
@@ -137,6 +176,54 @@ contract BotPassNFTTest is Test {
         vm.prank(alice);
         vm.expectRevert();
         pass.setPrice(0.02 ether);
+    }
+
+    function test_Withdraw_RevertsIfTransferFails() public {
+        RejectingOwner rejecting = new RejectingOwner(PRICE, PERIOD, BASE_URI);
+        BotPassNFT rejectingPass = rejecting.nft();
+
+        vm.prank(alice);
+        rejectingPass.subscribe{value: PRICE}();
+
+        vm.expectRevert(bytes("BotPass: retiro fallido"));
+        rejecting.callWithdraw();
+    }
+
+    // ---- fuzz ----
+
+    /// @notice Sin importar cuántos pases se minteen antes, los tokenIds
+    ///         siempre son secuenciales y únicos empezando en 1 — nunca se
+    ///         repiten ni saltan un número.
+    function testFuzz_TokenIds_AlwaysSequentialAndUnique(uint8 mints) public {
+        uint256 n = bound(mints, 1, 30);
+        vm.deal(alice, PRICE * n);
+
+        vm.startPrank(alice);
+        for (uint256 i = 1; i <= n; i++) {
+            uint256 id = pass.subscribe{value: PRICE}();
+            assertEq(id, i, "tokenId debe ser secuencial desde 1");
+        }
+        vm.stopPrank();
+
+        assertEq(pass.balanceOf(alice), n);
+    }
+
+    /// @notice El acceso siempre viaja con el NFT tras un transfer, sin importar
+    ///         cuánto tiempo haya pasado dentro (o fuera) del período vigente.
+    function testFuzz_Transfer_AccessAlwaysTravelsWithNFT(uint256 warpSecs) public {
+        warpSecs = bound(warpSecs, 0, PERIOD * 2);
+
+        vm.prank(alice);
+        pass.subscribe{value: PRICE}();
+        vm.warp(block.timestamp + warpSecs);
+
+        bool activeBefore = pass.isActive(1);
+
+        vm.prank(alice);
+        pass.transferFrom(alice, bob, 1);
+
+        assertEq(pass.ownerOf(1), bob);
+        assertEq(pass.isActive(1), activeBefore, "el estado activo/vencido viaja intacto con el NFT");
     }
 
     receive() external payable {}

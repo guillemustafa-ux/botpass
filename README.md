@@ -136,14 +136,14 @@ Running on an L2 (Base/Arbitrum Sepolia) makes these fractions of a cent.
 
 ## Deployments
 
-Same address on both chains (CREATE with deployer nonce 0):
+Same address on all three chains (CREATE with deployer nonce 0):
 `0x39D0AE0B7eeEEf371D209453F0c81D75bCA02dEc`
 
 | Network | Explorer | Status |
 |---|---|---|
 | Ethereum Sepolia | [Etherscan](https://sepolia.etherscan.io/address/0x39D0AE0B7eeEEf371D209453F0c81D75bCA02dEc) | ✅ verified |
 | Base Sepolia (L2) | [Basescan](https://sepolia.basescan.org/address/0x39D0AE0B7eeEEf371D209453F0c81D75bCA02dEc) | ✅ verified |
-| Arbitrum Sepolia | _(optional: run the deploy command below)_ | ⏳ |
+| Arbitrum Sepolia (L2) | [Arbiscan](https://sepolia.arbiscan.io/address/0x39D0AE0B7eeEEf371D209453F0c81D75bCA02dEc) | ✅ verified |
 
 ## Quickstart
 

@@ -1,7 +1,7 @@
 # Security
 
 Security notes for the BotPass contracts: what each does, the trust model, the
-adversarial review, and the static-analysis triage. Written for a reviewer, not as
+adversarial review, and the pattern-level review notes. Written for a reviewer, not as
 marketing.
 
 - **Scope:** the five first-party contracts under [`src`](src) — `BotPass` (v1, ETH),
@@ -18,8 +18,8 @@ marketing.
 
 | Check | Result |
 |---|---|
-| `forge test` | **76 passed, 0 failed** (unit + fuzz + 2 invariants) |
-| Slither (solc via foundry) | 36 results, **none actionable** — triage below |
+| `forge test` | **76 passed, 0 failed** (unit + fuzz + 3 invariants) |
+| Automated static analysis (Slither, etc.) | **Not run** — no report exists for this repo; manual review only |
 | Manual adversarial review (5 contracts) | No High/Medium |
 
 ## Trust model
@@ -42,8 +42,10 @@ marketing.
   the external `call`) **and** carries a `nonReentrant` lock — belt and suspenders. The
   owner `withdraw()` paths send to a trusted `owner` and hold no post-call state.
 - **ERC-20 leg (`BotPassERC20`).** Uses `SafeERC20` (`safeTransferFrom`/`safeTransfer`),
-  so non-standard tokens (USDT-style no-bool returns) don't silently fail — the v2.1
-  fix over a naive `bool` check.
+  so non-standard tokens (USDT-style, no bool returned) work, and a token that returns
+  `false` reverts the whole call — the v2.1 fix over the earlier hand-rolled `bool ok`
+  check, which would have reverted on USDT-style tokens. Covered by
+  `test_SafeERC20_WorksWithNoReturnValueToken` and `test_SafeERC20_RevertsOnFalseReturn`.
 - **Referral math.** `commission = msg.value * referralBps / 10000`, `referralBps`
   hard-capped at 5000 (50%) in `_setBps`, self-referral blocked
   (`referrer != msg.sender`), rounding dust flows to the owner — no way to mint free
@@ -51,16 +53,17 @@ marketing.
 - **NFT variant.** `renew` uses OZ v5 `_requireOwned` (reverts on nonexistent token);
   access travels with the token on transfer, by design.
 
-## Static analysis (Slither)
+## Pattern-level review notes
 
-36 results across the five contracts, **all non-actionable**:
+No automated static analysis (Slither, Mythril) has been run on these contracts. These
+are the patterns such tools typically flag, reviewed manually and accepted by design:
 
-| Detector | Verdict |
+| Pattern | Verdict |
 |---|---|
-| `timestamp` (subscription/expiry comparisons) | **Accepted by design.** Subscription windows are hour-to-day scale; ~12s validator drift is irrelevant to "is this pass still valid". |
-| `low-level-calls` (`owner.call{value:}` / `msg.sender.call{value:}` in withdraw/claim) | **Intentional.** The recommended ETH-send pattern with an explicit success check; the reentrancy-sensitive one (`claim`) is CEI + `nonReentrant`. |
-| `immutable-states` (`owner`, `period`, `token`) | **Gas optimization, not a defect.** These are set once and never change; marking them `immutable` would save gas. **Not applied** — the contracts are already deployed/verified on Sepolia and this pass does not re-cut verified bytecode for a gas nitpick. |
-| `naming-convention` (`_newPrice`, `_bps`) | Cosmetic. |
+| `block.timestamp` comparisons (subscription/expiry comparisons) | **Accepted by design.** Subscription windows are hour-to-day scale; ~12s validator drift is irrelevant to "is this pass still valid". |
+| Low-level `call` (`owner.call{value:}` / `msg.sender.call{value:}` in withdraw/claim) | **Intentional.** The recommended ETH-send pattern with an explicit success check; the reentrancy-sensitive one (`claim`) is CEI + `nonReentrant`. |
+| State variables that could be `immutable` (`owner`, `period`, `token`) | **Gas optimization, not a defect.** These are set once and never change; marking them `immutable` would save gas. **Not applied** — the contracts are already verified on Sepolia and this pass does not re-cut verified bytecode for a gas nitpick. |
+| Underscore-prefixed parameter names (`_newPrice`, `_bps`) | Cosmetic. |
 
 ## Residual risks (known, accepted)
 

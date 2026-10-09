@@ -52,11 +52,11 @@ on a secondary market and the access travels with it.
 
 | Version | File | Concept introduced | Tests |
 |---|---|---|---|
-| v1 — Native ETH | [`src/BotPass.sol`](src/BotPass.sol) | payments, mappings, time, modifiers, events | 11 |
-| v2 — ERC-20 (USDT) | [`src/BotPassERC20.sol`](src/BotPassERC20.sol) | `IERC20`, `approve` + `transferFrom` | 10 |
-| v3 — Tiered plans | [`src/BotPassTiers.sol`](src/BotPassTiers.sol) | `enum` + `struct`, per-tier pricing | 11 |
-| v4 — Referrals | [`src/BotPassReferral.sol`](src/BotPassReferral.sol) | pull-payment, Checks-Effects-Interactions, `nonReentrant` | 13 + 2 |
-| v5 — NFT pass | [`src/BotPassNFT.sol`](src/BotPassNFT.sol) | OpenZeppelin `ERC721` + `Ownable` inheritance | 12 |
+| v1 — Native ETH | [`src/BotPass.sol`](src/BotPass.sol) | payments, mappings, time, modifiers, events | 13 |
+| v2 — ERC-20 (USDT) | [`src/BotPassERC20.sol`](src/BotPassERC20.sol) | `IERC20`, `approve` + `transferFrom`, `SafeERC20` (USDT-safe) | 12 |
+| v3 — Tiered plans | [`src/BotPassTiers.sol`](src/BotPassTiers.sol) | `enum` + `struct`, per-tier pricing | 13 |
+| v4 — Referrals | [`src/BotPassReferral.sol`](src/BotPassReferral.sol) | pull-payment, Checks-Effects-Interactions, `nonReentrant` | 15 + 2 attack sims + 1 invariant |
+| v5 — NFT pass | [`src/BotPassNFT.sol`](src/BotPassNFT.sol) | OpenZeppelin `ERC721` + `Ownable` inheritance | 18 + 2 invariants |
 
 ## Security & threat model
 

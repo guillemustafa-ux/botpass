@@ -11,7 +11,7 @@ Proyecto de aprendizaje de Solidity. **ROADMAP COMPLETO (v1→v5) VERIFICADO con
 - `src/BotPassTiers.sol` — v3 (planes basic/pro/vip), enum + struct, subscribe(plan)
 - `src/BotPassReferral.sol` — v4 (referidos), split en basis points, patrón pull (claim) + CEI + candado `nonReentrant`
 - `src/BotPassNFT.sol` — v5 (pase = NFT ERC-721 transferible), hereda de OpenZeppelin ERC721 + Ownable
-- `test/BotPass.t.sol` (11) · `test/BotPassERC20.t.sol` (10) · `test/BotPassTiers.t.sol` (11) · `test/BotPassReferral.t.sol` (13) · `test/ReentrancyAttack.t.sol` (2, demo de reentrancy) · `test/BotPassNFT.t.sol` (12)
+- `test/BotPass.t.sol` (13) · `test/BotPassERC20.t.sol` (12) · `test/BotPassTiers.t.sol` (13) · `test/BotPassReferral.t.sol` (15) · `test/ReentrancyAttack.t.sol` (2, demo de reentrancy) · `test/BotPassNFT.t.sol` (18) · 2 archivos de invariantes (3 invariantes)
 - `script/DeployBotPassNFT.s.sol` — deploy del NFT, probado en anvil local ✅
 - `foundry.toml` (solc 0.8.24, + rpc/etherscan de Sepolia) · `remappings.txt` (@openzeppelin + forge-std) · `.env.example`
 - `lib/forge-std`, `lib/openzeppelin-contracts` (v5.6.1) — dependencias
@@ -19,7 +19,7 @@ Proyecto de aprendizaje de Solidity. **ROADMAP COMPLETO (v1→v5) VERIFICADO con
 - Entorno: Node v24 ✅, git ✅ (repo inicializado), **Foundry v1.7.1 ✅**
   (instalado en `~/.foundry/bin` vía foundryup; binarios Windows .exe)
 
-**Total: 59 tests en verde.** Correr con `forge test -vv`.
+**Total: 76 tests en verde** (73 unit/fuzz + 3 invariantes). Correr con `forge test -vv`.
 
 ## Cómo correr los tests
 
@@ -27,7 +27,7 @@ Proyecto de aprendizaje de Solidity. **ROADMAP COMPLETO (v1→v5) VERIFICADO con
 export PATH="$HOME/.foundry/bin:$PATH"   # solo en Git Bash si forge no está en PATH
 cd /c/Users/Cript/botpass
 forge build       # compila
-forge test -vv    # corre los 11 tests
+forge test -vv    # corre los 76 tests
 ```
 
 > Nota: `forge build` tira warnings de lint sobre `block.timestamp` — son benignos
@@ -96,11 +96,11 @@ El script de deploy y la config ya están hechos, **probados localmente con anvi
 
 ## Roadmap
 
-- [x] v1 — ETH nativo (+ 11 tests)
-- [x] v2 — USDT/ERC20 (transferFrom + approve) (+ 10 tests)
-- [x] v3 — Planes por niveles (struct + enum) (+ 11 tests)
-- [x] v4 — Referidos con comisión (basis points + pull + CEI + nonReentrant) (+ 13 tests + 2 de reentrancy)
-- [x] v5 — Pase como NFT ERC-721 (OpenZeppelin, transferible, acceso por tokenId) (+ 12 tests)
+- [x] v1 — ETH nativo (+ 13 tests)
+- [x] v2 — USDT/ERC20 (transferFrom + approve) (+ 12 tests)
+- [x] v3 — Planes por niveles (struct + enum) (+ 13 tests)
+- [x] v4 — Referidos con comisión (basis points + pull + CEI + nonReentrant) (+ 15 tests + 2 de reentrancy)
+- [x] v5 — Pase como NFT ERC-721 (OpenZeppelin, transferible, acceso por tokenId) (+ 18 tests)
 - [ ] v2.1 — SafeERC20 (soportar USDT real de mainnet) — opcional
 - [ ] Deploy a testnet (Sepolia) + verificar en Etherscan — opcional
 

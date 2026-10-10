@@ -40,7 +40,9 @@ marketing.
 - **Reentrancy.** `BotPassReferral.claim()` is the only value-out path reachable by a
   non-owner. It follows checks-effects-interactions (`pending[msg.sender] = 0` **before**
   the external `call`) **and** carries a `nonReentrant` lock — belt and suspenders. The
-  owner `withdraw()` paths send to a trusted `owner` and hold no post-call state.
+  In `BotPassReferral` the owner collects its share through the same `claim()` (there is
+  no separate `withdraw()`); in the other contracts the owner `withdraw()` paths send to a
+  trusted `owner` and hold no post-call state.
 - **ERC-20 leg (`BotPassERC20`).** Uses `SafeERC20` (`safeTransferFrom`/`safeTransfer`),
   so non-standard tokens (USDT-style, no bool returned) work, and a token that returns
   `false` reverts the whole call — the v2.1 fix over the earlier hand-rolled `bool ok`
